@@ -21,7 +21,6 @@ BaseSerializer{[&](ValueSerializer& serializer, Local<Context> context) {
 	}
 
 	// Serialize object and save
-	serializer.WriteHeader();
 	Unmaybe(serializer.WriteValue(context, value));
 }} {
 
@@ -37,11 +36,10 @@ auto ExternalCopySerialized::CopyInto(bool transfer_in) -> Local<Value> {
 	Deserialize([&](ValueDeserializer& deserializer, Local<Context> context) {
 		// Transfer ArrayBuffers
 		for (unsigned ii = 0; ii < array_buffers.size(); ++ii) {
-			deserializer.TransferArrayBuffer(ii, array_buffers[ii]->CopyIntoCheckHeap(transfer_in).As<ArrayBuffer>());
+			deserializer.TransferArrayBuffer(ii, array_buffers.at(ii)->CopyIntoCheckHeap(transfer_in).As<ArrayBuffer>());
 		}
 
 		// Deserialize object
-		Unmaybe(deserializer.ReadHeader(context));
 		return deserializer.ReadValue(context).ToLocal(&value);
 	});
 
@@ -65,7 +63,6 @@ auto SerializedVector::CopyIntoAsVector() -> std::vector<Local<Value>> {
 	Deserialize([&](ValueDeserializer& deserializer, Local<Context> context) {
 		// Read length
 		uint32_t length;
-		Unmaybe(deserializer.ReadHeader(context));
 		if (!deserializer.ReadUint32(&length)) {
 			throw RuntimeGenericError("Invalid arguments payload");
 		}
@@ -73,7 +70,7 @@ auto SerializedVector::CopyIntoAsVector() -> std::vector<Local<Value>> {
 		// Read arguments
 		result.resize(length);
 		for (unsigned ii = 0; ii < length; ++ii) {
-			if (!deserializer.ReadValue(context).ToLocal(&result[ii])) {
+			if (!deserializer.ReadValue(context).ToLocal(&result.at(ii))) {
 				return false;
 			}
 		}
