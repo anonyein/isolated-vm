@@ -9,7 +9,7 @@
 using namespace v8;
 namespace ivm {
 namespace {
-	thread_pool_t thread_pool{std::thread::hardware_concurrency() + 1};
+	thread_pool_t thread_pool{uv_available_parallelism() + 1};
 }
 
 /*
@@ -184,13 +184,17 @@ Scheduler::AsyncWait::~AsyncWait() {
 	scheduler.Lock()->async_wait = nullptr;
 }
 
+// nb: The lock must be held while invoking `notify_one` since the condition variable will be
+// destroyed immediately following the wake.
 void Scheduler::AsyncWait::Cancel() {
-	*state.write() = canceled;
+	auto lock = state.write();
+	*lock = canceled;
 	state.notify_one();
 }
 
 void Scheduler::AsyncWait::Done() {
-	*state.write() = finished;
+	auto lock = state.write();
+	*lock = finished;
 	state.notify_one();
 }
 
