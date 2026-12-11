@@ -62,10 +62,6 @@ if n != 1:
     sys.exit(f"failed to rewrite host libraries block (matched {n} times)")
 
 # 2) Inject an Android branch into the isolated_vm target's `conditions`.
-#    The existing conditions block is:
-#        'conditions': [
-#            [ 'OS != "win"', { ... nortti ... } ],
-#        ],
 #    IMPORTANT: gyp's `OS` variable reflects the *host* running node-gyp, which
 #    is `linux` on the GitHub runner during this cross build -- NOT `android`.
 #    So the branch is gated on `OS == "linux"` (this patch script only ever runs
@@ -86,12 +82,16 @@ android_cond = (
     "\t\t\t\t} ],\n"
 )
 
-# Anchor: the isolated_vm target's conditions block that contains the nortti
-# exclusion. Insert the android entry right after that block opens.
-anchor = "\t\t\t'conditions': [\n\t\t\t\t[ 'OS != \"win\"', {"
-if anchor not in src:
-    sys.exit("could not find isolated_vm conditions anchor")
-src = src.replace(anchor, "\t\t\t'conditions': [\n" + android_cond + "\t\t\t\t[ 'OS != \"win\"', {", 1)
+# Anchor on the nortti dependency rather than the first condition: other
+# platform conditions may precede it in the isolated_vm target.
+anchor_re = re.compile(
+    r"^[ \t]*\[\s*'OS != \"win\"'\s*,\s*\{\s*"
+    r"(?='dependencies':\s*\[\s*'nortti'\s*\])",
+    re.M,
+)
+src, n = anchor_re.subn(lambda match: android_cond + match.group(0), src)
+if n != 1:
+    sys.exit(f"failed to find isolated_vm nortti condition (matched {n} times)")
 
 with open(GYP, "w", encoding="utf-8") as f:
     f.write(src)
